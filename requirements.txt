@@ -1,0 +1,14 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+pydantic[email]>=2.7
+python-multipart>=0.0.9
+PyJWT>=2.8
+bcrypt>=4.1
+onnxruntime>=1.18
+opencv-python-headless>=4.9
+numpy>=1.26
+# optional DB drivers: pymysql (MySQL) or psycopg2-binary (PostgreSQL)
+# dev/test
+pytest>=8.0
+httpx>=0.27
