@@ -35,3 +35,21 @@ def test_cannot_self_assign_admin(client):
 def test_protected_route_needs_token(client):
     assert client.get("/reports").status_code == 401
     assert client.get("/reports", headers={"Authorization": "Bearer garbage"}).status_code == 401
+
+
+def test_change_password(client, user_headers):
+    bad = client.patch("/auth/password", headers=user_headers,
+                       json={"current_password": "wrongpass1", "new_password": "newpassword1"})
+    assert bad.status_code == 400
+    ok = client.patch("/auth/password", headers=user_headers,
+                      json={"current_password": "password123", "new_password": "newpassword1"})
+    assert ok.status_code == 204
+    assert client.post("/auth/login", data={"username": "user@test.com", "password": "password123"}).status_code == 401
+    assert client.post("/auth/login", data={"username": "user@test.com", "password": "newpassword1"}).status_code == 200
+
+
+def test_website_is_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "RoadScan" in r.text
+    assert client.get("/static/js/app.js").status_code == 200
+    assert client.get("/static/css/style.css").status_code == 200

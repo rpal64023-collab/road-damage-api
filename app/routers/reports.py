@@ -1,3 +1,5 @@
+import csv
+import io
 import os
 import uuid
 from datetime import datetime
@@ -5,7 +7,7 @@ from datetime import datetime
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,7 +23,9 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 
 def _get_report_or_404(db: Session, report_id: int, user: User) -> Report:
     report = db.scalar(
-        select(Report).options(selectinload(Report.detections)).where(Report.id == report_id)
+        select(Report)
+        .options(selectinload(Report.detections), selectinload(Report.owner))
+        .where(Report.id == report_id)
     )
     # Non-admins get 404 (not 403) for other people's reports so ids can't be probed.
     if not report or (user.role != "admin" and report.user_id != user.id):
@@ -97,12 +101,42 @@ def list_reports(
 
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     items = db.scalars(
-        query.options(selectinload(Report.detections))
+        query.options(selectinload(Report.detections), selectinload(Report.owner))
         .order_by(Report.created_at.desc(), Report.id.desc())
         .offset(skip)
         .limit(limit)
     ).all()
     return ReportPage(total=total, skip=skip, limit=limit, items=items)
+
+
+def _csv_safe(value: str) -> str:
+    # stop spreadsheet apps from treating text as a formula
+    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
+
+
+@router.get("/export.csv", response_class=Response)
+def export_reports_csv(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    reports = db.scalars(
+        select(Report)
+        .options(selectinload(Report.detections), selectinload(Report.owner))
+        .order_by(Report.created_at.desc())
+    ).all()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["id", "reported_by", "created_at", "latitude", "longitude", "status",
+                     "detections", "damage_classes", "max_confidence"])
+    for r in reports:
+        classes = sorted({d.damage_class for d in r.detections})
+        writer.writerow([
+            r.id, _csv_safe(r.owner_email or ""), r.created_at.isoformat(), r.latitude, r.longitude,
+            r.status, len(r.detections), "; ".join(classes),
+            round(max((d.confidence for d in r.detections), default=0), 3),
+        ])
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="road_damage_reports.csv"'},
+    )
 
 
 @router.get("/{report_id}", response_model=ReportOut)
@@ -114,11 +148,24 @@ def get_report(report_id: int, db: Session = Depends(get_db), user: User = Depen
 def get_report_image(
     report_id: int,
     annotated: bool = True,
+    thumbnail: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     report = _get_report_or_404(db, report_id, user)
-    return FileResponse(report.annotated_path if annotated else report.image_path, media_type="image/jpeg")
+    path = report.annotated_path if annotated else report.image_path
+    if not os.path.exists(path):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Image file no longer available")
+    if thumbnail:
+        img = cv2.imread(path)
+        if img is not None:
+            scale = 360 / max(img.shape[:2])
+            if scale < 1:
+                img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if ok:
+                return Response(buf.tobytes(), media_type="image/jpeg")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @router.patch("/{report_id}/status", response_model=ReportOut)

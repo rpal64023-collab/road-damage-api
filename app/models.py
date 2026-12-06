@@ -36,6 +36,11 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     owner: Mapped["User"] = relationship(back_populates="reports")
+
+    @property
+    def owner_email(self) -> str | None:
+        return self.owner.email if self.owner else None
+
     detections: Mapped[list["Detection"]] = relationship(
         back_populates="report", cascade="all, delete-orphan"
     )

@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from app import config
@@ -37,9 +39,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.mount("/static", StaticFiles(directory=config.BASE_DIR / "app" / "static"), name="static")
+
 app.include_router(auth.router)
 app.include_router(reports.router)
 app.include_router(stats.router)
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(config.BASE_DIR / "app" / "static" / "index.html")
 
 
 @app.get("/health", tags=["Health"])

@@ -66,3 +66,31 @@ def test_delete_report(client, user_headers, sample_image):
     rid = _upload(client, user_headers, sample_image).json()["id"]
     assert client.delete(f"/reports/{rid}", headers=user_headers).status_code == 204
     assert client.get(f"/reports/{rid}", headers=user_headers).status_code == 404
+
+
+def test_thumbnail_is_smaller_than_original(client, user_headers, sample_image):
+    rid = _upload(client, user_headers, sample_image).json()["id"]
+    thumb = client.get(f"/reports/{rid}/image?thumbnail=true", headers=user_headers)
+    full = client.get(f"/reports/{rid}/image", headers=user_headers)
+    assert thumb.status_code == 200 and len(thumb.content) < len(full.content)
+
+
+def test_admin_sees_owner_email(client, user_headers, admin_headers, sample_image):
+    _upload(client, user_headers, sample_image)
+    items = client.get("/reports", headers=admin_headers).json()["items"]
+    assert items[0]["owner_email"] == "user@test.com"
+
+
+def test_csv_export_admin_only(client, user_headers, admin_headers, sample_image):
+    _upload(client, user_headers, sample_image)
+    assert client.get("/reports/export.csv", headers=user_headers).status_code == 403
+    r = client.get("/reports/export.csv", headers=admin_headers)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    lines = r.text.strip().splitlines()
+    assert lines[0].startswith("id,reported_by") and "user@test.com" in lines[1]
+
+
+def test_date_filter(client, user_headers, sample_image):
+    _upload(client, user_headers, sample_image)
+    assert client.get("/reports?date_from=2000-01-01T00:00:00", headers=user_headers).json()["total"] == 1
+    assert client.get("/reports?date_from=2999-01-01T00:00:00", headers=user_headers).json()["total"] == 0
