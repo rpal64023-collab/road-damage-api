@@ -10,6 +10,33 @@ const CLS = {
 };
 const STATUS = { pending: 'Pending', in_repair: 'In repair', fixed: 'Fixed' };
 const MAX_MB = 8;
+const BRAND = 'RoadLens';          // change the product name here (and in index.html <title>)
+const GITHUB = 'https://github.com/rpal64023-collab/road-damage-api';
+
+/* ---- landing page content: edit the text here ---- */
+const STEPS = [
+  ['Upload', 'Choose a road photo (JPEG or PNG, up to 8 MB) and optionally add where it was taken.'],
+  ['Detect', 'The ONNX model runs on the server and returns boxes, damage classes and confidence scores.'],
+  ['Track', 'The report is saved so it can be reviewed, shown on a map and moved through repair status.'],
+];
+const FEATURES = [
+  ['Detect in the browser', 'Drop in a photo and see every detection drawn on it. Hover a box or a table row to inspect its class and confidence.'],
+  ['Location and map', 'Attach coordinates to a report, or use your device location, and see all reports on a map coloured by damage type.'],
+  ['Repair tracking', 'Each report moves from pending to in repair to fixed. Admins update the status and can export everything as CSV.'],
+  ['Accounts and roles', 'Passwords are hashed with bcrypt and sessions use signed JWT tokens. Users only ever see their own reports.'],
+  ['Filters and history', 'Search past reports by damage type, status and date range, with thumbnails, paging, download and delete.'],
+  ['Documented REST API', 'The same backend is a REST API with interactive Swagger docs and an automated test suite.'],
+];
+const FAQ = [
+  ['What does it detect?', 'Four kinds of pavement damage: longitudinal cracks, transverse cracks, alligator cracking and potholes. It works on single photos, not video.'],
+  ['How accurate is it?', 'On the validation split used in the research paper the model scores 61.2% mAP50 and 31.6% mAP50-95, with 66.5% precision and 56.0% recall. That is reasonable for a small 2.39M-parameter model, but it misses some damage and sometimes draws loose boxes, so treat results as a screening aid, not an inspection.'],
+  ['Is my photo stored?', 'Yes. Each analysis saves the photo and its result as a report so you can review it later. Deleting a report removes its images. The demo runs on free hosting that can reset its storage when it restarts, so do not upload anything private.'],
+  ['Why is the first load slow?', 'The demo runs on a free server that sleeps when idle. The first request can take up to a minute while it wakes up; after that it responds normally.'],
+  ['Can I upload dashcam video?', 'Not yet. Only single JPEG or PNG photos are supported. Video would be a natural next step.'],
+  ['Who built it?', 'Rishabh Pal, as a Python backend project built around the road damage detection model from a research project. The source code is on GitHub.'],
+  ['Is it a commercial product?', 'No. It is a student portfolio project, not an official inspection tool and not affiliated with any company.'],
+];
+const TECH = ['Python', 'FastAPI', 'SQLAlchemy', 'ONNX Runtime', 'OpenCV', 'JWT + bcrypt', 'pytest', 'Docker', 'Render'];
 
 const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
@@ -76,7 +103,8 @@ function saveBlob(blob, name) {
 }
 
 function go(name) {
-  if (location.hash === '#/' + name) route(); else location.hash = '#/' + name;
+  const target = '#/' + name;
+  if (location.hash === target || (name === '' && (location.hash === '' || location.hash === '#'))) route(); else location.hash = target;
 }
 
 function logout(expired) {
@@ -84,7 +112,7 @@ function logout(expired) {
   localStorage.removeItem('rd_token');
   S.thumbs.forEach((u) => URL.revokeObjectURL(u)); S.thumbs.clear();
   if (expired) toast('Session expired. Please sign in again.', 'error');
-  go('login');
+  go(expired ? 'login' : '');
 }
 
 function openModal(title) {
@@ -102,13 +130,13 @@ function openModal(title) {
 }
 
 /* ------------------------------------------------------------------ auth */
-function renderAuth() {
+function renderAuth(initial = 'login') {
   S.shell = false;
   let mode = 'login';
   $('#app').innerHTML = `
   <div class="auth">
     <section class="auth-side">
-      <div class="brand"><span class="brand-mark"><i></i></span>RoadScan</div>
+      <div class="brand"><span class="brand-mark"><i></i></span>${BRAND}</div>
       <div>
         <h1>Find road damage from a photo.</h1>
         <p>Upload a picture of a road surface. A YOLO26n detector marks longitudinal, transverse and alligator cracks and potholes, and the report is saved with its location and repair status.</p>
@@ -130,7 +158,7 @@ function renderAuth() {
         <div class="field hidden" id="cf"><label for="pw2">Confirm password</label><input id="pw2" type="password" autocomplete="new-password"></div>
         <button class="btn accent" id="sub" type="submit">Sign in</button>
       </form>
-      <div class="auth-foot"><a href="/docs" target="_blank" rel="noopener">API docs</a><a href="https://github.com/rpal64023-collab/road-damage-api" target="_blank" rel="noopener">Source code</a><span id="srv" class="mono"></span></div>
+      <div class="auth-foot"><a href="#/">Home</a><a href="/docs" target="_blank" rel="noopener">API docs</a><a href="${GITHUB}" target="_blank" rel="noopener">Source code</a><span id="srv" class="mono"></span></div>
     </div></section>
   </div>`;
 
@@ -150,6 +178,7 @@ function renderAuth() {
   };
   $('#t-login').onclick = () => setMode('login');
   $('#t-signup').onclick = () => setMode('signup');
+  if (initial === 'signup') setMode('signup');
 
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
@@ -179,7 +208,7 @@ function renderShell(active) {
     $('#app').innerHTML = `
     <div class="shell">
       <aside class="side">
-        <div class="brand"><span class="brand-mark"><i></i></span>RoadScan</div>
+        <div class="brand"><span class="brand-mark"><i></i></span>${BRAND}</div>
         <nav class="nav" id="nav"></nav>
         <div class="side-foot">
           <div class="who">${esc(S.user.email)}</div>
@@ -564,7 +593,7 @@ VIEWS.account = async (el) => {
     <div class="panel"><div class="panel-h">For developers</div><div class="panel-b">
       <p style="margin-top:0">This site talks to the same REST API that is documented and testable in Swagger.</p>
       <p><a class="btn ghost" href="/docs" target="_blank" rel="noopener">Open API docs</a></p>
-      <p><a class="btn ghost" href="https://github.com/rpal64023-collab/road-damage-api" target="_blank" rel="noopener">View source on GitHub</a></p>
+      <p><a class="btn ghost" href="${GITHUB}" target="_blank" rel="noopener">View source on GitHub</a></p>
       <p class="muted" style="font-size:13px">The model runs with ONNX Runtime on a small free server, so a photo can take a second or two to analyze.</p>
     </div></div>
   </div>`;
@@ -578,11 +607,109 @@ VIEWS.account = async (el) => {
   };
 };
 
+/* --------------------------------------------------------------- landing */
+function renderLanding() {
+  S.shell = false;
+  const classes = Object.entries(CLS);
+  $('#app').innerHTML = `
+  <div class="land">
+    <header class="l-nav"><div class="l-wrap l-navin">
+      <a class="brand" href="#/"><span class="brand-mark"><i></i></span>${BRAND}</a>
+      <nav class="l-links">
+        <a href="#/" data-scroll="how">How it works</a><a href="#/" data-scroll="features">Features</a>
+        <a href="#/" data-scroll="model">Model</a><a href="#/" data-scroll="faq">FAQ</a>
+      </nav>
+      <div class="l-cta"><a class="btn ghost-l sm" href="#/login">Sign in</a><a class="btn accent sm" href="#/login?signup">Try it</a></div>
+    </div></header>
+
+    <section class="l-hero"><div class="l-wrap l-herogrid">
+      <div>
+        <p class="l-eyebrow mono">Road damage detection</p>
+        <h1>Find cracks and potholes from a single photo.</h1>
+        <p class="l-sub">Upload a picture of a road. A YOLO26n detector marks the damage, and every report is saved with its location and repair status.</p>
+        <div class="l-btns"><a class="btn accent" href="#/login?signup">Try the detector</a><a class="btn ghost-l" href="${GITHUB}" target="_blank" rel="noopener">View source</a></div>
+      </div>
+      <figure class="l-shot"><img src="/static/img/example.jpg" alt="Example detection: boxes drawn on cracked asphalt"><figcaption class="mono">Sample detection on an image from the research dataset</figcaption></figure>
+    </div></section>
+
+    <section class="l-strip"><div class="l-wrap l-stats">
+      <div><b>61.2%</b><span>mAP50 on the paper split</span></div>
+      <div><b>2.39M</b><span>model parameters</span></div>
+      <div><b>800 px</b><span>input resolution</span></div>
+      <div><b>4</b><span>damage classes</span></div>
+    </div></section>
+
+    <section class="l-sec" id="how"><div class="l-wrap">
+      <h2>How it works</h2>
+      <div class="l-steps">${STEPS.map(([t, d], i) => `<div class="l-step"><span class="mono">0${i + 1}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+    </div></section>
+
+    <section class="l-sec alt" id="features"><div class="l-wrap">
+      <h2>Features</h2>
+      <div class="l-grid">${FEATURES.map(([t, d]) => `<div class="l-card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+    </div></section>
+
+    <section class="l-sec"><div class="l-wrap">
+      <h2>What it looks for</h2>
+      <div class="l-grid four">${classes.map(([c, v]) => `<div class="l-card"><i class="dot" style="background:${v.color}"></i><h3>${c}</h3><p>${v.info}</p></div>`).join('')}</div>
+    </div></section>
+
+    <section class="l-sec alt" id="model"><div class="l-wrap l-two">
+      <div>
+        <h2>The model</h2>
+        <p class="l-sub">A small YOLO26n detector trained as part of a road distress research project, exported to ONNX so the server can run it without PyTorch.</p>
+        <p class="l-note">These numbers come from the validation split used in the paper. Real-world photos can be harder, so the live results will not always match.</p>
+      </div>
+      <table class="l-table">
+        <tr><td>Architecture</td><td>YOLO26n, ONNX export</td></tr>
+        <tr><td>Input size</td><td>800 &times; 800</td></tr>
+        <tr><td>Parameters</td><td>2.39M</td></tr>
+        <tr><td>Precision</td><td>66.5%</td></tr>
+        <tr><td>Recall</td><td>56.0%</td></tr>
+        <tr><td>mAP50</td><td>61.2%</td></tr>
+        <tr><td>mAP50-95</td><td>31.6%</td></tr>
+        <tr><td>Validation set</td><td>7,133 images</td></tr>
+      </table>
+    </div></section>
+
+    <section class="l-sec"><div class="l-wrap">
+      <h2>Built with</h2>
+      <div class="l-chips">${TECH.map((t) => `<span class="mono">${t}</span>`).join('')}</div>
+    </div></section>
+
+    <section class="l-sec alt" id="faq"><div class="l-wrap narrow">
+      <h2>Questions</h2>
+      ${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}
+    </div></section>
+
+    <section class="l-final"><div class="l-wrap">
+      <h2>Try it on your own road photo.</h2>
+      <a class="btn accent" href="#/login?signup">Create a free account</a>
+    </div></section>
+
+    <footer class="l-foot"><div class="l-wrap">
+      <span>${BRAND} &middot; student portfolio project</span>
+      <span><a href="/docs" target="_blank" rel="noopener">API docs</a><a href="${GITHUB}" target="_blank" rel="noopener">GitHub</a></span>
+    </div></footer>
+  </div>`;
+  document.querySelectorAll('[data-scroll]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const t = document.getElementById(a.dataset.scroll);
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  window.scrollTo(0, 0);
+}
+
 /* ---------------------------------------------------------------- router */
 async function route() {
   if (S.cleanup) { try { S.cleanup(); } catch (_) { /* ignore */ } S.cleanup = null; }
-  const name = location.hash.replace(/^#\/?/, '').split('?')[0] || 'detect';
-  if (!S.token) { if (name !== 'login') return go('login'); return renderAuth(); }
+  const raw = location.hash.replace(/^#\/?/, '');
+  const name = raw.split('?')[0];
+  if (!S.token) {
+    if (name === '') return renderLanding();
+    if (name !== 'login') return go('login');
+    return renderAuth(raw.includes('signup') ? 'signup' : 'login');
+  }
   if (!S.user) {
     if (!S.shell) $('#app').innerHTML = '<div class="empty" style="padding:80px 16px">Loading...</div>';
     try { S.user = await api('/auth/me'); }
@@ -592,7 +719,7 @@ async function route() {
       $('#retry').onclick = route; return;
     }
   }
-  if (name === 'login') return go('detect');
+  if (name === '' || name === 'login') return go('detect');
   const view = VIEWS[name];
   if (!view || (name === 'admin' && S.user.role !== 'admin')) return go('detect');
   renderShell(name);

@@ -50,6 +50,6 @@ def test_change_password(client, user_headers):
 
 def test_website_is_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "RoadScan" in r.text
+    assert r.status_code == 200 and "RoadLens" in r.text
     assert client.get("/static/js/app.js").status_code == 200
     assert client.get("/static/css/style.css").status_code == 200

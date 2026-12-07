@@ -1,4 +1,4 @@
-# RoadScan - Road Damage Reporting
+# RoadLens - Road Damage Reporting
 
 **Live demo:** https://road-damage-api-5bsq.onrender.com  (API docs: `/docs`)  
 _Free hosting sleeps when idle, so the first load can take about a minute._
@@ -9,7 +9,7 @@ and reports are stored with location and repair status. Admins track and update 
 ![Example detection](docs/example_annotated.jpg)
 
 ## Website
-The root URL serves a single-page app (plain HTML, CSS and JavaScript, no build step):
+The root URL serves a single-page app (plain HTML, CSS and JavaScript, no build step). Visitors first see a landing page (how it works, features, model results, FAQ), then sign in to use the app:
 - **Sign in / Create account** with live server status
 - **Detect** - drag and drop, browse or paste a photo, add or auto-fill the location, then see the detections drawn on the image with hover details, confidence bars and a metrics row
 - **My reports / All reports** - thumbnail grid with filters (damage type, status, date range), paging, a detail view, download and delete; admins also change repair status here
